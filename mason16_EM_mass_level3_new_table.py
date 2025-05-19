@@ -5,11 +5,12 @@ import numpy as np
 from matplotlib import pyplot as plt
 from astropy import table
 from astropy import units as u
+from astropy import time
 import ChiantiPy.core as ch
 from scipy import interpolate
 import pandas as pd
-
-import utils
+from matplotlib import pyplot as plt
+from tqdm import tqdm
 
 
 #%% constants
@@ -45,6 +46,60 @@ path_jedi = data / 'jedi_slim.h5'
 jedi = pd.read_hdf(path_jedi)
 jedi = table.Table.from_pandas(jedi)
 
+timecols = 'Pre-Flare Start Time', 'Pre-Flare End Time'
+for name in timecols:
+    jedi[name] = time.Time(jedi[name])
+
+# slim jedi table made with the "slim_jedi.py" script
+
+
+#%% load merged eve l2b data
+
+path_l2b = data / 'eve_l2b_fe13_merged.fits.gz'
+eve = table.Table.read(path_l2b)
+# eve data pulled from online with the "scrape_eve_data.py" script
+# then the Fe XIII fluxes merged into a single file with "merge_eve_l2b.py" script
+
 
 #%% process events
 
+timecols = 'Pre-Flare Start Time', 'Pre-Flare End Time'
+preflare_line_ratio = []
+preflare_density = []
+mass = []
+for event in tqdm(jedi):
+    # get preflare line flux means
+    ta, tb = [event[name] for name in timecols]
+    pf = (eve['t'] > ta.mjd) & (eve['t'] < tb.mjd)
+    noflags = (eve['flags'] == 0) & (eve['sc_flags'] == 0)
+    use = pf & noflags
+    med202, med203 = [np.nanmedian(eve[key][use]) for key in ['f_202', 'f_203']]
+
+    # estimate density from Fe XIII line ratio during quiescence
+    pf_ratio = med202 / med203
+    preflare_line_ratio.append(pf_ratio)
+    logn = logn_interp(pf_ratio)
+    n = 10 ** logn
+    preflare_density.append(n)
+
+    # estimate mass now using params from JEDI
+    F202 = event['20.2 Pre-Flare Irradiance [W/m2]']
+    depth = event['20.2 Depth Max [%]']/100
+    G = G_interp(logn)
+    F202cgs = (F202 * u.Unit('W m-2')).to_value('erg s-1 cm-2')
+    EM = F202cgs / G * d.to_value('cm') ** 2  # cm3
+    _mass = EM / n * depth * mu
+    _mass = _mass.to_value('g')
+    mass.append(_mass)
+
+jedi['20.2 Pre-Flare Ratio'] = preflare_line_ratio
+jedi['20.2 Pre-Flare Fe XIII Density [cm-3]'] = preflare_density
+jedi['20.2 Mass [g]'] = mass
+
+
+#%% plot
+
+plt.figure()
+plt.loglog(jedi['20.2 Depth Max [%]'], jedi['20.2 Mass [g]'], 'o', ms=3)
+plt.xlabel('Fe XIII 20.2 nm Dimming Depth Max [%]')
+plt.ylabel('Fe XIII 20.2 nm Estimated Mass [g]')
