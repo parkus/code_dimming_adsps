@@ -1,4 +1,8 @@
 #%% imports
+
+# you must allow for interactive plots or the ChiantiPy G interpolation will fail
+%matplotlib qt 
+
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +18,9 @@ import utils
 
 
 #%% constants
+
 data = Path('../data')
+output = Path('output')
 mu = 1.24 * u.u
 d = 1 * u.AU
 
@@ -60,20 +66,18 @@ G_interp = interpolate.interp1d(ntbl['log(ne)'], G)
 
 #%% process events
 
-print('As each plot is shown, you will need to select a range to consider quiescence by hand.'
-      'You can zoom and pan as much as you want, then make your last two clicks where you want the quiescence.'
-      'Then click off of the axes to indicate you are finished.')
-
 i202, i203 = 7, 43
-new_rows = []
-for event in mason:
-    row = {}
+
+full_table = mason.copy()
+full_table['Fe XIII mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+
+for idx, event in enumerate(full_table):
     event_time = event['time obj']
     if np.ma.is_masked(event['depth']):
-        new_rows.append({'qsct start':event_time, 'qsct end':event_time, 'Fe XIII mass':np.nan})
+        full_table['Fe XIII mass'][idx] = np.nan
         continue
 
-    # load the relevant eve spectra
+    # load the relevant EVE spectra
     yday = event_time.yday
     year, day = yday.split(':')[:2]
     filename = f'EVL_L2B_{year}{day}_008_01.fit.gz'
@@ -84,39 +88,20 @@ for event in mason:
     any_flags = (flags > 0) | (sc_flags > 0)
     f_lines = f_lines.T  # puts lines on the 0th axis
 
-    # # plot a time series of the Fe XIII flux so I can see dimming
-    # fig = plt.figure()
-    # title = f'event {event['num']} | {event['date']} | EVE lightcurve {filename}'
-    # fplt = f_lines[i202]/np.median(f_lines[i202])
-    # fplt[any_flags] = np.nan
-    # plt.plot(t, fplt)
-    # plt.ylim(0.95, np.nanmax(fplt)*1.1)
-    # plt.title(title)
-    #
-    # # plot time of event as in mason table
     hour = event_time.datetime.hour
     minute = event_time.datetime.minute
     second = event_time.datetime.second
     seconds_from_start_of_day = hour * 3600 + minute * 60 + second
-    # plt.axvline(seconds_from_start_of_day, color='0.5')
-    #
-    # # select quiescent ranges by hand. store and plot
-    # xy = utils.click_coords()
-    # (sod0, _), (sod1, _) = xy[-2:]
-    # tq0, tq1 = [event_time + sod*u.h for sod in (sod0, sod1)]
-    # row['qsct start'] = tq0
-    # row['qsct end'] = tq1
-    # plt.axvspan(sod0, sod1, color='0.5', lw=0, alpha=0.5)
 
     # fixed quiescent range 3 - 2 h before time listed in mason
-    sod0 = seconds_from_start_of_day - 3600*3
+    sod0 = seconds_from_start_of_day - 3600 * 3
     if sod0 < 0:
-        sod0 = seconds_from_start_of_day + 3600*12
+        sod0 = seconds_from_start_of_day + 3600 * 12
     sod1 = sod0 + 3600
 
     # estimate density from Fe XIII line ratio during quiescence
     Fs = []
-    for i in (i202,i203):
+    for i in (i202, i203):
         refmask = (t > sod0) & (t < sod1) & ~any_flags & ~(f_lines[i] <= 0)
         F = np.median(f_lines[i, refmask])
         Fs.append(F)
@@ -132,12 +117,7 @@ for event in mason:
     depth = event['depth'] * mason['depth'].unit
     mass = EM / n * depth * mu
     mass = mass.to_value('g')
-    row['Fe XIII mass'] = mass
-
-    new_rows.append(row)
-
-dimming_table = table.Table(new_rows)
-full_table = table.hstack((mason, dimming_table))
+    full_table['Fe XIII mass'][idx] = mass
 
 
 #%% mark which dimmings would have been identifiable without knowing CME happened by hand
@@ -194,3 +174,11 @@ ax.scatter(full_table['depth'], full_table['mass'], color=c,zorder=5)
 idbl = full_table['identifiable']
 ax.scatter(full_table['depth'], full_table['Fe XIII mass'], color='w', edgecolors=c, zorder=6)
 ax.scatter(full_table['depth'][idbl], full_table['Fe XIII mass'][idbl], color=c, marker='+', zorder=7)
+
+
+#%% save table
+
+path_table = output / 'mason16_EM_masses.ecsv'
+full_table.write(path_table)
+
+# %%
