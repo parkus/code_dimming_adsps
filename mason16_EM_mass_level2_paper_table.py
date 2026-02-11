@@ -76,7 +76,7 @@ for event in mason:
     # load the relevant eve spectra
     yday = event_time.yday
     year, day = yday.split(':')[:2]
-    filename = f'EVL_L2B_{year}{day}_008_01.fit'
+    filename = f'EVL_L2B_{year}{day}_008_01.fit.gz'
     path_eve = data / 'eve_level2b_lightcurves' / filename
     h = fits.open(path_eve)
     assert all(h[1].data['NAME'][i] == 'Fe XIII' for i in (i202, i203))
@@ -84,39 +84,43 @@ for event in mason:
     any_flags = (flags > 0) | (sc_flags > 0)
     f_lines = f_lines.T  # puts lines on the 0th axis
 
-    # plot a time series of the Fe XIII flux so I can see dimming
-    fig = plt.figure()
-    title = f'event {event['num']} | {event['date']} | EVE lightcurve {filename}'
-    fplt = f_lines[i202]/np.median(f_lines[i202])
-    fplt[any_flags] = np.nan
-    plt.plot(t, fplt)
-    plt.ylim(0.95, np.nanmax(fplt)*1.1)
-    plt.title(title)
-
-    # plot time of event as in mason table
+    # # plot a time series of the Fe XIII flux so I can see dimming
+    # fig = plt.figure()
+    # title = f'event {event['num']} | {event['date']} | EVE lightcurve {filename}'
+    # fplt = f_lines[i202]/np.median(f_lines[i202])
+    # fplt[any_flags] = np.nan
+    # plt.plot(t, fplt)
+    # plt.ylim(0.95, np.nanmax(fplt)*1.1)
+    # plt.title(title)
+    #
+    # # plot time of event as in mason table
     hour = event_time.datetime.hour
     minute = event_time.datetime.minute
     second = event_time.datetime.second
     seconds_from_start_of_day = hour * 3600 + minute * 60 + second
-    plt.axvline(seconds_from_start_of_day, color='0.5')
-
-    # select quiescent ranges by hand. store and plot
-    xy = utils.click_coords()
-    (sod0, _), (sod1, _) = xy[-2:]
-    tq0, tq1 = [event_time + sod*u.h for sod in (sod0, sod1)]
-    row['qsct start'] = tq0
-    row['qsct end'] = tq1
-    plt.axvspan(sod0, sod1, color='0.5', lw=0, alpha=0.5)
+    # plt.axvline(seconds_from_start_of_day, color='0.5')
+    #
+    # # select quiescent ranges by hand. store and plot
+    # xy = utils.click_coords()
+    # (sod0, _), (sod1, _) = xy[-2:]
+    # tq0, tq1 = [event_time + sod*u.h for sod in (sod0, sod1)]
+    # row['qsct start'] = tq0
+    # row['qsct end'] = tq1
+    # plt.axvspan(sod0, sod1, color='0.5', lw=0, alpha=0.5)
 
     # fixed quiescent range 3 - 2 h before time listed in mason
-    # sod0 = seconds_from_start_of_day - 3600*3
-    # if sod0 < 0:
-    #     sod0 = seconds_from_start_of_day + 3600*12
-    # sod1 = sod0 + 3600
+    sod0 = seconds_from_start_of_day - 3600*3
+    if sod0 < 0:
+        sod0 = seconds_from_start_of_day + 3600*12
+    sod1 = sod0 + 3600
 
     # estimate density from Fe XIII line ratio during quiescence
-    refmask = (t > sod0) & (t < sod1) & ~any_flags
-    F202, F203 = [np.median(f_lines[i, refmask]) for i in (i202, i203)]
+    Fs = []
+    for i in (i202,i203):
+        refmask = (t > sod0) & (t < sod1) & ~any_flags & ~(f_lines[i] <= 0)
+        F = np.median(f_lines[i, refmask])
+        Fs.append(F)
+    F202, F203 = Fs
     ratio = F202 / F203
     logn = logn_interp(ratio)
     n = 10 ** logn
@@ -184,8 +188,9 @@ ax.set_ylabel('Mass (g)')
 ax.set_xticks([0.3, 1, 3])
 ax.set_xticklabels('0.3 1 3'.split())
 ax.set_ylim(1e13, 1e16)
-ax.vlines(full_table['depth'], full_table['mass'], full_table['Fe XIII mass'])
-ax.scatter(full_table['depth'], full_table['mass'], color='C0')
+c = 'C2'
+ax.vlines(full_table['depth'], full_table['mass'], full_table['Fe XIII mass'], color=c, zorder=4)
+ax.scatter(full_table['depth'], full_table['mass'], color=c,zorder=5)
 idbl = full_table['identifiable']
-ax.scatter(full_table['depth'], full_table['Fe XIII mass'], color='w', edgecolors='C0', zorder=10)
-ax.scatter(full_table['depth'][idbl], full_table['Fe XIII mass'][idbl], color='C0', marker='+', zorder=11)
+ax.scatter(full_table['depth'], full_table['Fe XIII mass'], color='w', edgecolors=c, zorder=6)
+ax.scatter(full_table['depth'][idbl], full_table['Fe XIII mass'][idbl], color=c, marker='+', zorder=7)

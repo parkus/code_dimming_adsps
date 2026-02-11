@@ -73,7 +73,12 @@ for event in tqdm(jedi):
     pf = (eve['t'] > ta.mjd) & (eve['t'] < tb.mjd)
     noflags = (eve['flags'] == 0) & (eve['sc_flags'] == 0)
     use = pf & noflags
-    med202, med203 = [np.nanmedian(eve[key][use]) for key in ['f_202', 'f_203']]
+    meds = []
+    for key in ['f_202', 'f_203']:
+        use = pf & noflags & ~(eve[key] <= 0)
+        med = np.nanmedian(eve[key][use])
+        meds.append(med)
+    med202, med203 = meds
 
     # estimate density from Fe XIII line ratio during quiescence
     pf_ratio = med202 / med203
@@ -99,7 +104,7 @@ jedi['20.2 Mass [g]'] = mass
 
 #%% plot
 
-plt.figure()
+fig, ax = plt.subplots(1,1)
 plt.loglog(jedi['20.2 Depth Max [%]'], jedi['20.2 Mass [g]'], 'o', ms=3)
 plt.xlabel('Fe XIII 20.2 nm Dimming Depth Max [%]')
 plt.ylabel('Fe XIII 20.2 nm Estimated Mass [g]')
