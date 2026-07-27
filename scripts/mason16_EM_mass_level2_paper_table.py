@@ -17,7 +17,7 @@ from scipy import interpolate
 
 #%% constants
 
-data = Path('../../data')
+data = Path('../data')
 output = Path('output')
 mu = 1.24 * u.u
 d = 1 * u.AU
@@ -69,13 +69,18 @@ line.gofnt(wvlRange=[202, 203], top=1)
 G = line.Gofnt['gofnt']
 G_interp = interpolate.interp1d(ntbl['log(ne)'], G)
 
-
-#%% process events
+#%% a little more setup
 
 i202, i203 = 7, 43
 
 full_table = mason.copy()
-full_table['Fe XIII mass v1'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+full_table['Fe XIII density'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+full_table['Fe XIII mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+full_table['Fe XIII depth'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+full_table['171/284 mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+
+
+#%% process events using just what is in the paper table
 
 for idx, event in enumerate(full_table):
     event_time = event['time obj']
@@ -115,6 +120,7 @@ for idx, event in enumerate(full_table):
     ratio = F202 / F203
     logn = logn_interp(ratio)
     n = 10 ** logn
+    full_table['Fe XIII density'][idx] = n
 
     # estimate mass
     G = G_interp(logn)
@@ -123,14 +129,11 @@ for idx, event in enumerate(full_table):
     depth = event['depth'] * mason_paper_table['depth'].unit
     mass = EM / n * depth * mu
     mass = mass.to_value('g')
-    full_table['Fe XIII mass v1'][idx] = mass
+    full_table['171/284 mass'][idx] = mass
+
 
 #%% version 2: again but using Fe XIII specific depths and pre flare flux from mason 16
 
-
-full_table = mason.copy()
-full_table['Fe XIII mass v1'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
-
 for idx, event in enumerate(full_table):
     event_time = event['time obj']
     if np.ma.is_masked(event['depth']):
@@ -169,15 +172,18 @@ for idx, event in enumerate(full_table):
     ratio = F202 / F203
     logn = logn_interp(ratio)
     n = 10 ** logn
+    full_table['Fe XIII density'][idx] = n
 
-    # estimate mass
+    # estimate mass using Fe XIII 20.2 nm depth from irradiance table
     G = G_interp(logn)
     F202cgs = (F202 * u.Unit('W m-2')).to_value('erg s-1 cm-2')
     EM = F202cgs / G * d.to_value('cm') ** 2  # cm3
-    depth = event['depth'] * mason_paper_table['depth'].unit
+    depth = (event['preflare_20.2'] - event['min_20.2']) / event['preflare_20.2']
     mass = EM / n * depth * mu
     mass = mass.to_value('g')
-    full_table['Fe XIII mass v1'][idx] = mass
+    full_table['Fe XIII mass'][idx] = mass
+    full_table['Fe XIII depth'][idx] = depth * 100
+
 
 #%% mark which dimmings would have been identifiable without knowing CME happened by hand
 identifiable = {
@@ -219,20 +225,34 @@ full_table['identifiable'][i] = list(identifiable.values())
 
 #%% plot
 
-fig, ax = plt.subplots(1, 1)
-ax.set_xscale('log')
-ax.set_yscale('log')
-ax.set_xlabel('Dimming Depth (%)')
-ax.set_ylabel('Mass (g)')
-ax.set_xticks([0.3, 1, 3])
-ax.set_xticklabels('0.3 1 3'.split())
-ax.set_ylim(1e13, 1e16)
-c = 'C2'
-ax.vlines(full_table['depth'], full_table['mass'], full_table['Fe XIII mass'], color=c, zorder=4)
-ax.scatter(full_table['depth'], full_table['mass'], color=c,zorder=5)
-idbl = full_table['identifiable']
-ax.scatter(full_table['depth'], full_table['Fe XIII mass'], color='w', edgecolors=c, zorder=6)
-ax.scatter(full_table['depth'][idbl], full_table['Fe XIII mass'][idbl], color=c, marker='+', zorder=7)
+def comparison_figure(depthkey, masscolkey):
+    mask = full_table[depthkey].filled(-1) > 0
+    slim = full_table[mask]
+
+    fig, ax = plt.subplots(1, 1)
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    ax.set_xlabel('Dimming Depth (%)')
+    ax.set_ylabel('Mass (g)')
+    ax.set_ylim(1e13, 1e16)
+    c = 'C2'
+
+    ax.vlines(slim[depthkey], slim['mass'], slim[masscolkey], color=c, zorder=4)
+    ax.scatter(slim[depthkey], slim['mass'], color=c,zorder=5)
+    idbl = slim['identifiable']
+    ax.scatter(slim[depthkey], slim[masscolkey], color='w', edgecolors=c, zorder=6)
+    ax.scatter(slim[depthkey][idbl], slim[masscolkey][idbl], color=c, marker='+', zorder=7)
+
+    # ax.set_xlim(slim[depthkey].min()/2, slim[depthkey].max()*2)
+    ax.set_xticks([0.3, 1, 3])
+    ax.set_xticklabels('0.3 1 3'.split())
+
+    ax.set_title(masscolkey)
+
+    return fig, ax
+
+_, ax1 = comparison_figure('depth', '171/284 mass')
+_, ax2 = comparison_figure('Fe XIII depth', 'Fe XIII mass')
 
 
 #%% groom column formats before saving
