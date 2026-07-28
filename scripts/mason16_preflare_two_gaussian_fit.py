@@ -6,8 +6,10 @@ complex and its blue-side blend.
 
 Component 1 = shorter-wavelength (blend) Gaussian.
 Component 2 = longer-wavelength (Fe XIII 20.2044 nm) Gaussian.
-Flux fractions are relative to the sum of the two Gaussian integrals only
-(continuum excluded).
+
+Flux fractions are the contribution of each Gaussian within the EVE L2B
+Fe XIII 20.2044 nm integration window (20.14–20.32 nm), relative to the
+sum of the two component fluxes in that window (continuum excluded).
 """
 
 from pathlib import Path
@@ -16,6 +18,7 @@ import numpy as np
 import plotly.graph_objects as go
 from astropy.table import Table
 from scipy.optimize import curve_fit
+from scipy.special import erf
 from tqdm import tqdm
 
 REPO = Path(__file__).resolve().parents[1]
@@ -25,6 +28,9 @@ OUTPUT = REPO / 'output' / 'mason16_preflare_two_gaussian'
 FIT_WVL_LO = 20.05
 FIT_WVL_HI = 20.30
 FE13_CENTER = 20.2044
+# EVE L2B LinesMeta integration window for Fe XIII 20.2044 nm
+EVE_INT_LO = 20.14
+EVE_INT_HI = 20.32
 
 # Fine wavelength grid for plotting the model
 PLOT_N = 400
@@ -36,9 +42,12 @@ def two_gauss_continuum(x, c0, a1, mu1, sig1, a2, mu2, sig2):
     return c0 + g1 + g2
 
 
-def gaussian_flux(amp, sigma):
-    """Integrated flux of A * exp(-0.5*((x-mu)/sig)^2). Units: amp * wavelength."""
-    return amp * sigma * np.sqrt(2.0 * np.pi)
+def gaussian_flux_in_window(amp, mu, sigma, wlo=EVE_INT_LO, whi=EVE_INT_HI):
+    """Integral of A * exp(-0.5*((x-mu)/sig)^2) from wlo to whi (W m^-2)."""
+    scale = amp * sigma * np.sqrt(2.0 * np.pi)
+    z_hi = (whi - mu) / (sigma * np.sqrt(2.0))
+    z_lo = (wlo - mu) / (sigma * np.sqrt(2.0))
+    return scale * 0.5 * (erf(z_hi) - erf(z_lo))
 
 
 def load_window(ecsv_path):
@@ -85,8 +94,8 @@ def plot_fit(w, f, popt, meta, out_path):
     g2 = a2 * np.exp(-0.5 * ((w_fine - mu2) / sig2) ** 2)
     total = c0 + g1 + g2
 
-    flux1 = gaussian_flux(a1, sig1)
-    flux2 = gaussian_flux(a2, sig2)
+    flux1 = gaussian_flux_in_window(a1, mu1, sig1)
+    flux2 = gaussian_flux_in_window(a2, mu2, sig2)
     pct1 = 100.0 * flux1 / (flux1 + flux2)
     pct2 = 100.0 * flux2 / (flux1 + flux2)
 
@@ -95,6 +104,12 @@ def plot_fit(w, f, popt, meta, out_path):
     nspec = meta.get('NSPEC', '')
 
     fig = go.Figure()
+    fig.add_vrect(
+        x0=EVE_INT_LO, x1=EVE_INT_HI,
+        fillcolor='rgba(214, 39, 40, 0.08)',
+        line_width=0,
+        layer='below',
+    )
     fig.add_trace(go.Scatter(
         x=w, y=f, mode='markers+lines', name='preflare mean',
         marker=dict(color='black', size=7),
@@ -107,12 +122,12 @@ def plot_fit(w, f, popt, meta, out_path):
     ))
     fig.add_trace(go.Scatter(
         x=w_fine, y=c0 + g1, mode='lines',
-        name=f'comp1 blend μ={mu1:.4f} ({pct1:.1f}%)',
+        name=f'comp1 blend μ={mu1:.4f} ({pct1:.1f}% in {EVE_INT_LO}–{EVE_INT_HI})',
         line=dict(color='#1f77b4', width=1.5),
     ))
     fig.add_trace(go.Scatter(
         x=w_fine, y=c0 + g2, mode='lines',
-        name=f'comp2 Fe XIII μ={mu2:.4f} ({pct2:.1f}%)',
+        name=f'comp2 Fe XIII μ={mu2:.4f} ({pct2:.1f}% in {EVE_INT_LO}–{EVE_INT_HI})',
         line=dict(color='#d62728', width=1.5),
     ))
     fig.add_trace(go.Scatter(
@@ -152,7 +167,10 @@ def format_table(rows):
         f'Fit window: {FIT_WVL_LO:.2f}–{FIT_WVL_HI:.2f} nm',
         'Model: constant continuum + 2 Gaussians',
         'comp1 = shorter-λ (blend); comp2 = longer-λ (Fe XIII 20.2044 nm)',
-        'pct1/pct2 = 100 * flux_i / (flux1 + flux2); continuum excluded',
+        f'Fluxes / pcts integrated over EVE L2B window '
+        f'{EVE_INT_LO:.2f}–{EVE_INT_HI:.2f} nm (Fe XIII 20.2044 nm)',
+        'pct1/pct2 = 100 * flux_i / (flux1 + flux2) in that window; '
+        'continuum excluded',
         'flux units: W m^-2  (integral of irradiance over wavelength)',
         '',
         header,
@@ -233,8 +251,8 @@ def main():
             a1, mu1, sig1, a2, mu2, sig2 = a2, mu2, sig2, a1, mu1, sig1
             popt = np.array([c0, a1, mu1, sig1, a2, mu2, sig2])
 
-        flux1 = gaussian_flux(a1, sig1)
-        flux2 = gaussian_flux(a2, sig2)
+        flux1 = gaussian_flux_in_window(a1, mu1, sig1)
+        flux2 = gaussian_flux_in_window(a2, mu2, sig2)
         total = flux1 + flux2
         resid = two_gauss_continuum(w, *popt) - f
         rms_peak = float(np.sqrt(np.mean(resid ** 2)) / np.max(f))
