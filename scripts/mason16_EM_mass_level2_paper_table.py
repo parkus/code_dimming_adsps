@@ -259,6 +259,10 @@ _, ax2 = comparison_figure('Fe XIII depth', 'Fe XIII mass')
 
 full_table['mass'].format = '%.2e'
 full_table['Fe XIII mass'].format = '%.2e'
+full_table['Fe XIII density'].format = '%.1e'
+full_table['Fe XIII depth'].format = '%.2f'
+full_table['171/284 mass'].format = '%.2e'
+
 
 #%% save table
 
