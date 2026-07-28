@@ -50,13 +50,18 @@ def load_window(ecsv_path):
 
 
 def fit_spectrum(w, f):
-    """Return (popt, pcov) for continuum + 2 Gaussians."""
-    i_blue = np.argmin(np.abs(w - 20.15))
+    """Return (popt, pcov) for continuum + 2 Gaussians.
+
+    Blue-component seed is μ=20.12 nm, σ=0.03 nm (both free). Seeding near
+    20.15 nm tends to trap the fit in a worse local minimum with systematic
+    residuals (too low at the blue edge, too high near 20.15 nm).
+    """
+    i_blue = np.argmin(np.abs(w - 20.12))
     i_red = np.argmin(np.abs(w - FE13_CENTER))
     p0 = [
         float(np.min(f)),
         float(max(f[i_blue] - np.min(f), 0.1 * np.max(f))),
-        20.15,
+        20.12,
         0.03,
         float(max(f[i_red] - np.min(f), 0.1 * np.max(f))),
         FE13_CENTER,
