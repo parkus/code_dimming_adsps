@@ -6,6 +6,8 @@ Time-averaged SDO/EVE Level 2B irradiance spectra for each Mason et al. (2016) d
 
 Created by: `scripts/mason16_preflare_eve_spectra.py`
 
+Related (different window): `ai_notes/largest_goes_event_spectra.md` documents the event-centered mean for the largest-GOES Mason event.
+
 ## How they were created
 
 1. Event times come from `../data/mason_2016_list.txt`.
