@@ -3,16 +3,18 @@
 # you must allow for interactive plots or the ChiantiPy G interpolation will fail
 %matplotlib qt 
 
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
 from matplotlib import pyplot as plt
-from astropy import time
 from astropy.io import fits
 from astropy import table
 from astropy import units as u
 import ChiantiPy.core as ch
 from scipy import interpolate
+
+from utils import days_in_window, event_sheet_times, preflare_sod_window
 
 
 #%% constants
@@ -31,10 +33,8 @@ mason_paper_table = table.Table.read(path_mason, format='ascii.tab', header_star
                          fill_values=[('cdots', '0')], names=names)
 mason_paper_table.remove_column('null')
 
-times = np.char.add(mason_paper_table['date'], ' ')
-times = np.char.add(times, mason_paper_table['time'])
-times = time.Time.strptime(times, '%Y %b %d %H:%M')
-mason_paper_table['time obj'] = times
+# adopted times from the Event Details sheet; 'date' and 'time' stay as listed in M16
+mason_paper_table['time obj'] = event_sheet_times(mason_paper_table['num'])
 
 name_unit_pairs = (('depth', '%'), ('slope', '% s-1'), ('mass', 'g'), ('speed', 'km s-1'))
 for name, unit in name_unit_pairs:
@@ -73,8 +73,26 @@ G_interp = interpolate.interp1d(ntbl['log(ne)'], G)
 
 i202, i203 = 7, 43
 
+def load_eve_lines(event_time, sod0, sod1):
+    """EVE line fluxes from the daily files covering a window. Times are in seconds
+    from 0 h UT on the event's date; lines are on the 0th axis of the fluxes."""
+    ts, fs, bad = [], [], []
+    for year, day, offset in days_in_window(event_time, sod0, sod1):
+        path_eve = data / 'eve_level2b_lightcurves' / f'EVL_L2B_{year}{day}_008_01.fit.gz'
+        with fits.open(path_eve) as h:
+            assert all(h[1].data['NAME'][i] == 'Fe XIII' for i in (i202, i203))
+            t, f_lines, flags, sc_flags = [np.array(h[6].data[s]) for s in ['sod', 'line_irradiance', 'flags', 'sc_flags']]
+        ts.append(t + offset)
+        fs.append(f_lines.T)
+        bad.append((flags > 0) | (sc_flags > 0))
+    return np.concatenate(ts), np.concatenate(fs, axis=1), np.concatenate(bad)
+
+
 full_table = mason.copy()
 full_table['Fe XIII density'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
+# UT window used for the quiescent Fe XIII fluxes and density
+for name in ('density window start', 'density window end'):
+    full_table[name] = table.MaskedColumn(dtype='U19', length=len(mason), mask=True)
 full_table['Fe XIII mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
 full_table['Fe XIII depth'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
 full_table['171/284 mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
@@ -88,27 +106,11 @@ for idx, event in enumerate(full_table):
         full_table['Fe XIII mass'][idx] = np.nan
         continue
 
-    # load the relevant EVE spectra
-    yday = event_time.yday
-    year, day = yday.split(':')[:2]
-    filename = f'EVL_L2B_{year}{day}_008_01.fit.gz'
-    path_eve = data / 'eve_level2b_lightcurves' / filename
-    h = fits.open(path_eve)
-    assert all(h[1].data['NAME'][i] == 'Fe XIII' for i in (i202, i203))
-    t, f_lines, flags, sc_flags = [h[6].data[s] for s in ['sod', 'line_irradiance', 'flags', 'sc_flags']]
-    any_flags = (flags > 0) | (sc_flags > 0)
-    f_lines = f_lines.T  # puts lines on the 0th axis
+    # fixed quiescent range relative to the adopted event time
+    sod0, sod1 = preflare_sod_window(event_time)
 
-    hour = event_time.datetime.hour
-    minute = event_time.datetime.minute
-    second = event_time.datetime.second
-    seconds_from_start_of_day = hour * 3600 + minute * 60 + second
-
-    # fixed quiescent range 3 - 2 h before time listed in mason
-    sod0 = seconds_from_start_of_day - 3600 * 3
-    if sod0 < 0:
-        sod0 = seconds_from_start_of_day + 3600 * 12
-    sod1 = sod0 + 3600
+    # load the relevant EVE line fluxes
+    t, f_lines, any_flags = load_eve_lines(event_time, sod0, sod1)
 
     # estimate density from Fe XIII line ratio during quiescence
     Fs = []
@@ -140,27 +142,11 @@ for idx, event in enumerate(full_table):
         full_table['Fe XIII mass'][idx] = np.nan
         continue
 
-    # load the relevant EVE spectra
-    yday = event_time.yday
-    year, day = yday.split(':')[:2]
-    filename = f'EVL_L2B_{year}{day}_008_01.fit.gz'
-    path_eve = data / 'eve_level2b_lightcurves' / filename
-    h = fits.open(path_eve)
-    assert all(h[1].data['NAME'][i] == 'Fe XIII' for i in (i202, i203))
-    t, f_lines, flags, sc_flags = [h[6].data[s] for s in ['sod', 'line_irradiance', 'flags', 'sc_flags']]
-    any_flags = (flags > 0) | (sc_flags > 0)
-    f_lines = f_lines.T  # puts lines on the 0th axis
+    # fixed quiescent range relative to the adopted event time
+    sod0, sod1 = preflare_sod_window(event_time)
 
-    hour = event_time.datetime.hour
-    minute = event_time.datetime.minute
-    second = event_time.datetime.second
-    seconds_from_start_of_day = hour * 3600 + minute * 60 + second
-
-    # fixed quiescent range 3 - 2 h before time listed in mason
-    sod0 = seconds_from_start_of_day - 3600 * 3
-    if sod0 < 0:
-        sod0 = seconds_from_start_of_day + 3600 * 12
-    sod1 = sod0 + 3600
+    # load the relevant EVE line fluxes
+    t, f_lines, any_flags = load_eve_lines(event_time, sod0, sod1)
 
     # estimate density from Fe XIII line ratio during quiescence
     Fs = []
@@ -173,6 +159,9 @@ for idx, event in enumerate(full_table):
     logn = logn_interp(ratio)
     n = 10 ** logn
     full_table['Fe XIII density'][idx] = n
+    midnight = event_time.datetime.replace(hour=0, minute=0, second=0, microsecond=0)
+    for name, sod in (('density window start', sod0), ('density window end', sod1)):
+        full_table[name][idx] = (midnight + timedelta(seconds=sod)).isoformat(sep=' ')
 
     # estimate mass using Fe XIII 20.2 nm depth from irradiance table
     G = G_interp(logn)

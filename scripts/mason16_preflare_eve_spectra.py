@@ -1,19 +1,22 @@
 """Average EVE L2B spectra over Mason+2016 pre-event (preflare) windows and save plots.
 
 Uses the same 1-hour quiescent interval as mason16_EM_mass_level2_paper_table.py:
-3–2 h before the listed event time, or shifted +12 h if that would start before midnight.
+3–2 h before the event time in the Event Details sheet, using the previous day's file if it crosses midnight.
 """
 
 from pathlib import Path
+import sys
 import urllib.request
 
 import numpy as np
 import plotly.graph_objects as go
-from astropy import time
 from astropy import units as u
 from astropy.io import fits
 from astropy import table
 from tqdm import tqdm
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from utils import days_in_window, event_sheet_times, preflare_sod_window  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 DATA = REPO.parent / 'data'
@@ -39,21 +42,9 @@ def parse_mason_table():
         fill_values=[('cdots', '0')], names=names,
     )
     mason.remove_column('null')
-    times = np.char.add(mason['date'], ' ')
-    times = np.char.add(times, mason['time'])
-    mason['time obj'] = time.Time.strptime(times, '%Y %b %d %H:%M')
+    # adopted times from the Event Details sheet; 'date' and 'time' stay as listed in M16
+    mason['time obj'] = event_sheet_times(mason['num'])
     return mason
-
-
-def preflare_sod_window(event_time):
-    """Return (sod0, sod1) matching paper_table pre-event flux interval."""
-    dt = event_time.datetime
-    seconds_from_start_of_day = dt.hour * 3600 + dt.minute * 60 + dt.second
-    sod0 = seconds_from_start_of_day - 3600 * 3
-    if sod0 < 0:
-        sod0 = seconds_from_start_of_day + 3600 * 12
-    sod1 = sod0 + 3600
-    return sod0, sod1
 
 
 def year_doy(event_time):
@@ -77,28 +68,34 @@ def ensure_evs(year, day):
     return path
 
 
-def average_spectrum(path_evs, sod0, sod1):
-    with fits.open(path_evs) as h:
-        wavelength = np.asarray(h['SpectrumMeta'].data['WAVELENGTH'], dtype=float)
-        spec = h['Spectrum'].data
-        sod = np.asarray(spec['SOD'], dtype=float)
-        irradiance = np.asarray(spec['IRRADIANCE'], dtype=float)
-        flags = np.asarray(spec['FLAGS'])
-        sc_flags = np.asarray(spec['SC_FLAGS'])
-        bin_flags = np.asarray(spec['BIN_FLAGS'])
+def average_spectrum(paths_evs, sod0, sod1):
+    """Mean spectrum in a window, from a list of (daily file path, offset) where
+    offset is added to the file's seconds of day (see utils.days_in_window)."""
+    selected = []
+    for path_evs, offset in paths_evs:
+        with fits.open(path_evs) as h:
+            wavelength = np.asarray(h['SpectrumMeta'].data['WAVELENGTH'], dtype=float)
+            spec = h['Spectrum'].data
+            sod = np.asarray(spec['SOD'], dtype=float) + offset
+            irradiance = np.asarray(spec['IRRADIANCE'], dtype=float)
+            flags = np.asarray(spec['FLAGS'])
+            sc_flags = np.asarray(spec['SC_FLAGS'])
+            bin_flags = np.asarray(spec['BIN_FLAGS'])
 
-    # EVS sets FLAGS bit1 when MEGS-B is off; EVL line files still report FLAGS=0
-    # for those times if MEGS-A lines are good. Match paper_table by requiring
-    # MEGS-A present (bit0 clear) and clear spacecraft flags, not MEGS-B.
-    megs_a_ok = (flags & 0x1) == 0
-    time_ok = (sod > sod0) & (sod < sod1) & megs_a_ok & (sc_flags == 0)
-    if not np.any(time_ok):
+        # EVS sets FLAGS bit1 when MEGS-B is off; EVL line files still report FLAGS=0
+        # for those times if MEGS-A lines are good. Match paper_table by requiring
+        # MEGS-A present (bit0 clear) and clear spacecraft flags, not MEGS-B.
+        megs_a_ok = (flags & 0x1) == 0
+        time_ok = (sod > sod0) & (sod < sod1) & megs_a_ok & (sc_flags == 0)
+        irr = irradiance[time_ok].copy()
+        bad = (irr <= 0) | (bin_flags[time_ok] != 0)
+        irr[bad] = np.nan
+        selected.append(irr)
+
+    irr = np.concatenate(selected)
+    n_times = len(irr)
+    if n_times == 0:
         return wavelength, None, 0
-
-    irr = irradiance[time_ok].copy()
-    bad = (irr <= 0) | (bin_flags[time_ok] != 0)
-    irr[bad] = np.nan
-    n_times = int(np.sum(time_ok))
     with np.errstate(all='ignore'):
         mean_irr = np.nanmean(irr, axis=0)
     return wavelength, mean_irr, n_times
@@ -178,7 +175,11 @@ def main():
     mason = parse_mason_table()
 
     # Download unique EVS days first
-    unique_days = sorted({year_doy(e['time obj']) for e in mason})
+    unique_days = sorted({
+        (year, day)
+        for e in mason
+        for year, day, _ in days_in_window(e['time obj'], *preflare_sod_window(e['time obj']))
+    })
     for year, day in tqdm(unique_days, desc='ensure EVS files'):
         ensure_evs(year, day)
 
@@ -188,9 +189,10 @@ def main():
         event_time = event['time obj']
         year, day = year_doy(event_time)
         sod0, sod1 = preflare_sod_window(event_time)
-        path_evs = evs_path(year, day)
+        paths_evs = [(evs_path(y, d), offset)
+                     for y, d, offset in days_in_window(event_time, sod0, sod1)]
 
-        wavelength, mean_irr, n_times = average_spectrum(path_evs, sod0, sod1)
+        wavelength, mean_irr, n_times = average_spectrum(paths_evs, sod0, sod1)
         num = int(event['num'])
         if mean_irr is None:
             print(f'Event {num}: no good spectra in preflare window '

@@ -127,7 +127,7 @@ def main():
         )
 
     ensure_evs(year, day)
-    wavelength, mean_irr, n_times = average_spectrum(evs_path(year, day), sod0, sod1)
+    wavelength, mean_irr, n_times = average_spectrum([(evs_path(year, day), 0)], sod0, sod1)
     if mean_irr is None:
         raise RuntimeError(
             f'No good spectra in event-centered window SOD {sod0:.0f}–{sod1:.0f}'

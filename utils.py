@@ -1,6 +1,11 @@
+from datetime import timedelta
+from pathlib import Path
+import sys
 import warnings
 
 import numpy as np
+import pandas as pd
+from astropy import time
 from matplotlib import pyplot as plt
 
 
@@ -75,3 +80,73 @@ def click_coords(fig=None, timeout=600.):
     fig.canvas.start_event_loop(timeout=timeout)
     fig.canvas.mpl_disconnect(cid)
     return np.array(xy)
+
+
+def event_sheet_times(event_numbers):
+    """
+    Adopted event times from the Event Details sheet (its M16 Date and M16 Time
+    columns). These equal the times listed in Mason+2016 except where the sheet was
+    corrected (event 7).
+
+    Parameters
+    ----------
+    event_numbers : M16 event numbers
+
+    Returns
+    -------
+    astropy Time array, in the order of event_numbers
+    """
+    # the sheet's loader and its cache live with the paper's scripts
+    paper_scripts = Path(__file__).resolve().parents[1] / 'paper dimming validation' / 'scripts'
+    if str(paper_scripts) not in sys.path:
+        sys.path.append(str(paper_scripts))
+    from event_sheet import load_event_sheet, select_columns
+
+    sheet = select_columns(load_event_sheet(), {'EventNo': 'num', 'M16Date': 'date', 'M16Time': 'time'},
+                           numeric=('num',))
+    by_num = {int(n): pd.Timestamp(f'{d} {t}').isoformat()
+              for n, d, t in zip(sheet['num'], sheet['date'], sheet['time'])}
+    return time.Time([by_num[int(n)] for n in event_numbers], format='isot', scale='utc')
+
+
+def preflare_sod_window(event_time):
+    """
+    Quiescent window used for the Fe XIII fluxes and density of an event: 3 to 2 h
+    before the listed event time.
+
+    Parameters
+    ----------
+    event_time : astropy Time
+
+    Returns
+    -------
+    sod0, sod1 : start and end in seconds from 0 h UT on the event's date. Negative
+        values fall on the previous day; use days_in_window to find the daily files.
+    """
+    dt = event_time.datetime
+    seconds_from_start_of_day = dt.hour * 3600 + dt.minute * 60 + dt.second
+    sod0 = seconds_from_start_of_day - 3600 * 3
+    sod1 = sod0 + 3600
+    return sod0, sod1
+
+
+def days_in_window(event_time, sod0, sod1):
+    """
+    Daily files needed to cover a window that may cross midnight.
+
+    Parameters
+    ----------
+    event_time : astropy Time
+    sod0, sod1 : window in seconds from 0 h UT on the event's date
+
+    Returns
+    -------
+    list of (year, doy, offset) : year and day of year as strings, and the seconds to
+        add to that day's seconds of day to count from 0 h UT on the event's date
+    """
+    midnight = event_time.datetime.replace(hour=0, minute=0, second=0, microsecond=0)
+    days = []
+    for i in range(int(sod0 // 86400), int(sod1 // 86400) + 1):
+        date = midnight + timedelta(days=i)
+        days.append((date.strftime('%Y'), date.strftime('%j'), i * 86400))
+    return days
