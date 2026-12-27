@@ -14,7 +14,7 @@ from astropy import units as u
 import ChiantiPy.core as ch
 from scipy import interpolate
 
-from utils import days_in_window, event_sheet_times, preflare_sod_window
+from utils import days_in_window, event_sheet_duplicates, event_sheet_times, preflare_sod_window
 
 
 #%% constants
@@ -98,11 +98,15 @@ full_table['Fe XIII depth'] = table.MaskedColumn(dtype=float, length=len(mason),
 full_table['171/284 mass'] = table.MaskedColumn(dtype=float, length=len(mason), mask=True)
 
 
+# duplicates of other events, per the Event Details sheet; their measurements are left blank
+duplicates = event_sheet_duplicates()
+
+
 #%% process events using just what is in the paper table
 
 for idx, event in enumerate(full_table):
     event_time = event['time obj']
-    if np.ma.is_masked(event['depth']):
+    if np.ma.is_masked(event['depth']) or event['num'] in duplicates:
         full_table['Fe XIII mass'][idx] = np.nan
         continue
 
@@ -138,7 +142,7 @@ for idx, event in enumerate(full_table):
 
 for idx, event in enumerate(full_table):
     event_time = event['time obj']
-    if np.ma.is_masked(event['depth']):
+    if np.ma.is_masked(event['depth']) or event['num'] in duplicates:
         full_table['Fe XIII mass'][idx] = np.nan
         continue
 

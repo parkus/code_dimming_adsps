@@ -82,6 +82,31 @@ def click_coords(fig=None, timeout=600.):
     return np.array(xy)
 
 
+def _event_sheet_columns(aliases, numeric=()):
+    """Columns of the Event Details sheet, renamed by aliases {sheet header: name}."""
+    # the sheet's loader and its cache live with the paper's scripts
+    paper_scripts = Path(__file__).resolve().parents[1] / 'paper dimming validation' / 'scripts'
+    if str(paper_scripts) not in sys.path:
+        sys.path.append(str(paper_scripts))
+    from event_sheet import load_event_sheet, select_columns
+
+    return select_columns(load_event_sheet(), aliases, numeric=numeric)
+
+
+def event_sheet_duplicates():
+    """
+    Events marked as duplicates in the Event Details sheet (its Duplicate of column).
+
+    Returns
+    -------
+    dict of {event number: number of the event it duplicates}
+    """
+    sheet = _event_sheet_columns({'EventNo': 'num', 'Duplicate of': 'original'},
+                                 numeric=('num', 'original'))
+    marked = sheet[sheet['original'].notna()]
+    return {int(n): int(orig) for n, orig in zip(marked['num'], marked['original'])}
+
+
 def event_sheet_times(event_numbers):
     """
     Adopted event times from the Event Details sheet (its M16 Date and M16 Time
@@ -96,14 +121,8 @@ def event_sheet_times(event_numbers):
     -------
     astropy Time array, in the order of event_numbers
     """
-    # the sheet's loader and its cache live with the paper's scripts
-    paper_scripts = Path(__file__).resolve().parents[1] / 'paper dimming validation' / 'scripts'
-    if str(paper_scripts) not in sys.path:
-        sys.path.append(str(paper_scripts))
-    from event_sheet import load_event_sheet, select_columns
-
-    sheet = select_columns(load_event_sheet(), {'EventNo': 'num', 'M16Date': 'date', 'M16Time': 'time'},
-                           numeric=('num',))
+    sheet = _event_sheet_columns({'EventNo': 'num', 'M16Date': 'date', 'M16Time': 'time'},
+                                 numeric=('num',))
     by_num = {int(n): pd.Timestamp(f'{d} {t}').isoformat()
               for n, d, t in zip(sheet['num'], sheet['date'], sheet['time'])}
     return time.Time([by_num[int(n)] for n in event_numbers], format='isot', scale='utc')
