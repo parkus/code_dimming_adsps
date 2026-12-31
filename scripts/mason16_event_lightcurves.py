@@ -1,7 +1,8 @@
 """Plot EVE L2B line lightcurves around every Mason+2016 event.
 
-For each event, writes Plotly HTML of Fe IX 171 Å, Fe XII 195 Å, and
-Fe XIII 202 Å from 12 h before to 24 h after the listed time. Flagged
+For each event, writes Plotly HTML of Fe IX 171 Å, Fe XII 195 Å,
+Fe XIII 202 Å, and Fe XV 284 Å from 12 h before to 24 h after the listed
+time. Flagged
 and non-positive samples are masked; flux is divided by the median of
 good points in the window (same approach as the commented lightcurve
 loop in ``single use scripts/AAS plot build.py``).
@@ -43,6 +44,7 @@ LINES = (
     dict(ion='Fe IX', wave_nm=17.1073, wave_A=171, subdir='FeIX_171A'),
     dict(ion='Fe XII', wave_nm=19.512, wave_A=195, subdir='FeXII_195A'),
     dict(ion='Fe XIII', wave_nm=20.2044, wave_A=202, subdir='FeXIII_202A'),
+    dict(ion='Fe XV', wave_nm=28.415, wave_A=284, subdir='FeXV_284A'),
 )
 
 
