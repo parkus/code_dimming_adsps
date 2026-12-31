@@ -18,7 +18,7 @@ num time goes year_doy sod0 sod1 n_spectra plot ecsv
 4 "2011-02-11 13:21:00.000" "" 2011042 37260 40860 60 output/mason16_preflare_spectra/event_04_preflare_fe13.html output/mason16_preflare_spectra/event_04_preflare_mean_spectrum.ecsv
 5 "2011-02-11 21:43:00.000" "" 2011042 67380 70980 60 output/mason16_preflare_spectra/event_05_preflare_fe13.html output/mason16_preflare_spectra/event_05_preflare_mean_spectrum.ecsv
 6 "2011-02-12 06:05:00.000" "" 2011043 11100 14700 60 output/mason16_preflare_spectra/event_06_preflare_fe13.html output/mason16_preflare_spectra/event_06_preflare_mean_spectrum.ecsv
-7 "2011-02-13 14:00:00.000" M6.6 2011044 39600 43200 60 output/mason16_preflare_spectra/event_07_preflare_fe13.html output/mason16_preflare_spectra/event_07_preflare_mean_spectrum.ecsv
+7 "2011-02-13 17:30:00.000" M6.6 2011044 52200 55800 60 output/mason16_preflare_spectra/event_07_preflare_fe13.html output/mason16_preflare_spectra/event_07_preflare_mean_spectrum.ecsv
 8 "2011-02-14 15:45:00.000" C6.6 2011045 45900 49500 52 output/mason16_preflare_spectra/event_08_preflare_fe13.html output/mason16_preflare_spectra/event_08_preflare_mean_spectrum.ecsv
 9 "2011-02-14 17:36:00.000" M2.2 2011045 52560 56160 60 output/mason16_preflare_spectra/event_09_preflare_fe13.html output/mason16_preflare_spectra/event_09_preflare_mean_spectrum.ecsv
 10 "2011-02-15 02:07:00.000" X2.2 2011046 -3180 420 60 output/mason16_preflare_spectra/event_10_preflare_fe13.html output/mason16_preflare_spectra/event_10_preflare_mean_spectrum.ecsv

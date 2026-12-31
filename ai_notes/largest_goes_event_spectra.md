@@ -10,7 +10,7 @@ Related (different window): `ai_notes/preflare_eve_spectra.md` documents preflar
 
 ## How it was created
 
-1. Event list: `../data/mason_2016_list.txt`.
+1. Event list: `../data/mason_2016_list.txt`, with event times from the Event Details sheet.
 2. GOES class ranking: letter order A < B < C < M < X, then numeric suffix (e.g. X6.9 > X2.2 > M9.3). Masked/`cdots` classes are ignored.
 3. Selected event (as of this pipeline): **event 32, GOES X6.9, 2011-08-09 08:10**.
 4. Averaging window: event SOD ± 1800 s (here SOD **27600–31200**, i.e. 07:40–08:40 UT).

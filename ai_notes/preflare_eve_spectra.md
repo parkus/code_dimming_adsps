@@ -10,8 +10,8 @@ Related (different window): `ai_notes/largest_goes_event_spectra.md` documents t
 
 ## How they were created
 
-1. Event times come from `../data/mason_2016_list.txt`.
-2. For each event, the preflare window is **1 hour** from **3 h to 2 h before** the listed event time (seconds of day). If the window crosses midnight, the previous day's file is used too, and seconds of day (`SOD0`, `sod0`, ...) are negative before 0 h UT on the event's date. The window is defined by `preflare_sod_window()` in `utils.py`, shared with the paper_table script. (Before 2026-12-22, windows starting before midnight were instead moved to 12–13 h after the event; this affected events 10, 12, 28 and 36.)
+1. The event list comes from `../data/mason_2016_list.txt`, and event times from the Event Details sheet, through `event_sheet_times()` in `utils.py`. (Since 2026-12-23. Only event 7 differs from the M16 list: 17:30 instead of 14:00.)
+2. For each event, the preflare window is **1 hour** from **3 h to 2 h before** the event time (seconds of day). If the window crosses midnight, the previous day's file is used too, and seconds of day (`SOD0`, `sod0`, ...) are negative before 0 h UT on the event's date. The window is defined by `preflare_sod_window()` in `utils.py`, shared with the paper_table script. (Before 2026-12-22, windows starting before midnight were instead moved to 12–13 h after the event; this affected events 10, 12, 28 and 36.)
 3. Source data are daily EVE L2B spectrum products (`EVS_L2B_YYYYDDD_008_01.fit.gz`), downloaded as needed into `../data/eve_level2b_spectra/`.
 4. Within the SOD window, only samples with **MEGS-A present** (`FLAGS` bit 0 clear) and **`SC_FLAGS == 0`** are kept. MEGS-B-off times (`FLAGS == 2`) are allowed so the selection matches usable EVL Fe XIII line cadences.
 5. Invalid spectral bins (`irradiance <= 0` or `BIN_FLAGS != 0`) are set to NaN; the reported spectrum is the **nanmean** over remaining times.
