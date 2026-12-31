@@ -1,0 +1,15 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: num, datatype: int64}
+# - {name: time, datatype: string}
+# - {name: goes, datatype: string}
+# - {name: year_doy, datatype: string}
+# - {name: sod0, datatype: int64}
+# - {name: sod1, datatype: int64}
+# - {name: n_spectra, datatype: int64}
+# - {name: plot, datatype: string}
+# - {name: ecsv, datatype: string}
+# schema: astropy-2.0
+num time goes year_doy sod0 sod1 n_spectra plot ecsv
+32 "2011-08-09 08:10:00.000" X6.9 2011221 27600 31200 60 output/mason16_largest_goes_event_spectra/event_32_goesX6.9_centered_fe13.html output/mason16_largest_goes_event_spectra/event_32_goesX6.9_centered_mean_spectrum.ecsv
